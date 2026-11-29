@@ -1,0 +1,326 @@
+#!/usr/bin/env python3
+"""pcl — 列出 Paseo 里的 Claude 会话，一行命令在电脑上接管。
+
+用法:
+  pcl                 列出 Paseo 会话（最近活动的在前）
+  pcl <n> [参数...]   切到第 n 个会话的原目录，执行 claude --resume（多余参数透传给 claude）
+  pcl -p <n>          只打印接管命令，不执行
+  pcl -a              连已归档、会话文件已丢失的也列出来
+
+标记:
+  📱  最后一轮对话发生在 Paseo（手机 / Paseo 桌面端），电脑上还没接过
+  💻  最后一轮已经在终端里接续过
+
+数据来源: $PASEO_HOME/agents/*/*.json（默认 ~/.paseo），记录里的
+persistence.sessionId 就是 Claude session ID；会话内容读 ~/.claude/projects/*/<id>.jsonl。
+"""
+import glob
+import json
+import os
+import re
+import shlex
+import shutil
+import sys
+import unicodedata
+from datetime import datetime, timezone
+
+PASEO_HOME = os.path.expanduser(os.environ.get("PASEO_HOME", "~/.paseo"))
+CLAUDE_HOME = os.path.expanduser(os.environ.get("CLAUDE_CONFIG_DIR", "~/.claude"))
+HOME = os.path.expanduser("~")
+
+# 这些开头的 user 消息不是"人话"：斜杠命令回显、系统注入、图片占位、skill 正文
+NOISE_PREFIXES = ("<command-", "<local-command-", "<system-reminder", "<task-notification",
+                  "<bash-", "[Image", "Caveat:", "Base directory for this skill")
+WRAPPER_TAG_RE = re.compile(r"</?pasted_content[^>]*>")
+
+COLOR = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
+
+
+def c(code, s):
+    return f"\033[{code}m{s}\033[0m" if COLOR else s
+
+
+dim = lambda s: c("2", s)
+bold = lambda s: c("1", s)
+yellow = lambda s: c("33", s)
+cyan = lambda s: c("36", s)
+
+
+# ── 小工具 ────────────────────────────────────────────────
+
+def parse_ts(s):
+    if not s:
+        return None
+    try:
+        return datetime.fromisoformat(s.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def ago(dt):
+    sec = (datetime.now(timezone.utc) - dt).total_seconds()
+    if sec < 60:
+        return "刚刚"
+    if sec < 3600:
+        return f"{int(sec // 60)} 分钟前"
+    if sec < 86400:
+        return f"{int(sec // 3600)} 小时前"
+    return f"{int(sec // 86400)} 天前"
+
+
+def tilde(path):
+    if path == HOME:
+        return "~"
+    if path.startswith(HOME + os.sep):
+        return "~" + path[len(HOME):]
+    return path
+
+
+def text_width(s):
+    return sum(2 if unicodedata.east_asian_width(ch) in "WF" else 1 for ch in s)
+
+
+def truncate(s, width):
+    """按终端显示宽度截断（中文算 2 列）。"""
+    if text_width(s) <= width:
+        return s
+    out, w = [], 0
+    for ch in s:
+        cw = 2 if unicodedata.east_asian_width(ch) in "WF" else 1
+        if w + cw > width - 1:
+            break
+        out.append(ch)
+        w += cw
+    return "".join(out) + "…"
+
+
+# ── 读会话 JSONL ──────────────────────────────────────────
+
+def user_text(d):
+    """从一条 JSONL 记录里取出用户真正打的字；不是则返回 None。"""
+    if d.get("type") != "user" or d.get("isMeta") or d.get("isSidechain"):
+        return None
+    content = (d.get("message") or {}).get("content")
+    if isinstance(content, str):
+        t = content
+    elif isinstance(content, list):  # 纯 tool_result 的消息没有 text 块，会被滤掉
+        t = " ".join(b.get("text", "") for b in content
+                     if isinstance(b, dict) and b.get("type") == "text")
+    else:
+        return None
+    t = WRAPPER_TAG_RE.sub("", t).strip()
+    if not t or t.startswith(NOISE_PREFIXES):
+        return None
+    return " ".join(t.split())
+
+
+def iter_lines_reversed(path, chunk=1 << 20):
+    """从文件末尾往前逐行读，不用把几十 MB 的会话整个载入。"""
+    with open(path, "rb") as f:
+        f.seek(0, os.SEEK_END)
+        pos, buf = f.tell(), b""
+        while pos > 0:
+            step = min(chunk, pos)
+            pos -= step
+            f.seek(pos)
+            buf = f.read(step) + buf
+            lines = buf.split(b"\n")
+            buf = lines[0]
+            for line in reversed(lines[1:]):
+                if line.strip():
+                    yield line
+        if buf.strip():
+            yield buf
+
+
+def scan_session(path, head_limit=300, tail_limit=3000):
+    info = {"first": None, "last": None, "entrypoint": None, "last_ts": None, "cwd": None}
+    with open(path, "rb") as f:
+        for i, line in enumerate(f):
+            if i >= head_limit:
+                break
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            info["cwd"] = info["cwd"] or d.get("cwd")
+            info["first"] = user_text(d)
+            if info["first"]:
+                break
+    for i, line in enumerate(iter_lines_reversed(path)):
+        if i >= tail_limit:
+            break
+        try:
+            d = json.loads(line)
+        except ValueError:
+            continue
+        if info["last_ts"] is None and d.get("timestamp"):
+            info["last_ts"] = parse_ts(d["timestamp"])
+        if info["entrypoint"] is None and d.get("entrypoint"):
+            info["entrypoint"] = d["entrypoint"]
+        if info["last"] is None:
+            info["last"] = user_text(d)
+        if info["last_ts"] and info["entrypoint"] and info["last"]:
+            break
+    return info
+
+
+def find_jsonl(sid, cwd):
+    projects = os.path.join(CLAUDE_HOME, "projects")
+    if cwd:  # Claude Code 的项目目录名 = cwd 里非字母数字字符全换成 "-"
+        expected = os.path.join(projects, re.sub(r"[^A-Za-z0-9]", "-", cwd), sid + ".jsonl")
+        if os.path.isfile(expected):
+            return expected, True
+    hits = glob.glob(os.path.join(projects, "*", sid + ".jsonl"))
+    return (hits[0], False) if hits else (None, False)
+
+
+# ── 读 Paseo agent 记录 ───────────────────────────────────
+
+def load_sessions(include_all):
+    rows = []
+    for p in glob.glob(os.path.join(PASEO_HOME, "agents", "*", "*.json")):
+        try:
+            with open(p) as f:
+                a = json.load(f)
+        except (OSError, ValueError):  # daemon 正在写时可能读到半截，跳过即可
+            continue
+        if a.get("provider") != "claude" or a.get("internal"):
+            continue
+        per, rt = a.get("persistence") or {}, a.get("runtimeInfo") or {}
+        sid = per.get("sessionId") or per.get("nativeHandle") or rt.get("sessionId")
+        if not sid:
+            continue
+        cwd = a.get("cwd") or (per.get("metadata") or {}).get("cwd")
+        jsonl, cwd_ok = find_jsonl(sid, cwd)
+        info = scan_session(jsonl) if jsonl else {}
+        if jsonl and not cwd_ok and info.get("cwd"):
+            cwd = info["cwd"]  # 会话文件不在 Paseo 记的目录下，以会话自己记录的 cwd 为准
+        archived = bool(a.get("archivedAt"))
+        if not include_all and (archived or not jsonl):
+            continue
+        times = [t for t in (info.get("last_ts"), parse_ts(a.get("lastActivityAt")),
+                             parse_ts(a.get("updatedAt"))) if t]
+        title = (a.get("title") or "").strip()
+        if not title or title.startswith("/"):  # Paseo 标题可能是 "/clear" 这种
+            title = info.get("first") or title or "(无标题)"
+        rows.append({
+            "sid": sid,
+            "cwd": cwd,
+            "title": " ".join(title.split()),
+            "last": info.get("last"),
+            "entrypoint": info.get("entrypoint"),
+            "when": max(times) if times else None,
+            "status": a.get("lastStatus"),
+            "archived": archived,
+            "jsonl": jsonl,
+        })
+    rows.sort(key=lambda r: r["when"] or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
+    return rows
+
+
+# ── 输出 ─────────────────────────────────────────────────
+
+def print_list(rows, include_all):
+    if not rows:
+        hint = "" if include_all else "（试试 pcl -a 看已归档的）"
+        print(f"Paseo 里没有可接管的 Claude 会话{hint}")
+        return
+    width = min(shutil.get_terminal_size((100, 20)).columns, 110) - 8
+    print(bold(f"Paseo 会话 · {len(rows)} 个") + "\n")
+    for i, r in enumerate(rows, 1):
+        mark = "💻" if r["entrypoint"] == "cli" else "📱"
+        when = f"{ago(r['when'])} · {r['when'].astimezone():%m-%d %H:%M}" if r["when"] else "时间未知"
+        tags = []
+        if r["status"] and r["status"] != "closed":
+            tags.append(yellow(f"● Paseo 里仍是 {r['status']}"))
+        if r["archived"]:
+            tags.append(dim("已归档"))
+        if not r["jsonl"]:
+            tags.append(yellow("✗ 会话文件不存在，无法接管"))
+        head = f"{bold(f'{i:>2}')}  {mark}  {when}   {cyan(tilde(r['cwd'] or '?'))}"
+        print(head + ("   " + "  ".join(tags) if tags else ""))
+        print("      " + truncate(r["title"], width))
+        if r["last"] and r["last"] != r["title"]:
+            print("      " + dim("↳ " + truncate(r["last"], width - 2)))
+        print("      " + dim(r["sid"]) + "\n")
+    print(dim("📱 最后一轮在 Paseo   💻 已在终端接续过"))
+    print(dim("pcl <编号> 接管 · pcl -p <编号> 只打印命令 · pcl -a 显示全部"))
+
+
+def resume_cmd(r, extra):
+    return " ".join(["cd", shlex.quote(r["cwd"]), "&&", "claude", "--resume", r["sid"]]
+                    + [shlex.quote(x) for x in extra])
+
+
+def resume(r, extra, print_only):
+    if print_only:
+        print(resume_cmd(r, extra))
+        return 0
+    if not r["jsonl"]:
+        print(f"✗ 找不到会话文件 {r['sid']}.jsonl，没法接管", file=sys.stderr)
+        return 1
+    if not r["cwd"] or not os.path.isdir(r["cwd"]):
+        print(f"✗ 会话目录不存在：{r['cwd']}", file=sys.stderr)
+        return 1
+    if r["status"] and r["status"] != "closed":
+        # Paseo 那边进程还活着时两边一起写同一个会话，记录会分叉
+        print(yellow(f"⚠ 这个会话在 Paseo 里还是 {r['status']} 状态，两边同时写会让对话分叉。"),
+              file=sys.stderr)
+        if not sys.stdin.isatty():
+            print("  先在 Paseo 里停掉它再接管。", file=sys.stderr)
+            return 1
+        if input("  仍然接管？[y/N] ").strip().lower() != "y":
+            return 1
+    # exec 会直接替换进程，不 flush 的话缓冲区里的这行提示会丢
+    print(dim("→ " + resume_cmd(r, extra)), flush=True)
+    os.chdir(r["cwd"])
+    try:
+        os.execvp("claude", ["claude", "--resume", r["sid"], *extra])
+    except FileNotFoundError:
+        print("✗ PATH 里找不到 claude", file=sys.stderr)
+        return 127
+
+
+def main(argv):
+    include_all = print_only = False
+    index, extra = None, []
+    for i, arg in enumerate(argv):
+        if index is not None:  # 编号之后的参数原样交给 claude
+            extra = argv[i:]
+            break
+        if arg in ("-h", "--help"):
+            print(__doc__.strip())
+            return 0
+        if arg in ("-a", "--all"):
+            include_all = True
+        elif arg in ("-p", "--print"):
+            print_only = True
+        elif arg.isdigit():
+            index = int(arg)
+        else:
+            print(f"pcl: 不认识的参数 {arg}（pcl -h 看用法）", file=sys.stderr)
+            return 2
+
+    if not os.path.isdir(os.path.join(PASEO_HOME, "agents")):
+        print(f"pcl: 没找到 Paseo 数据目录 {tilde(PASEO_HOME)}/agents", file=sys.stderr)
+        return 1
+
+    rows = load_sessions(include_all)
+    if index is None:
+        if print_only:
+            print("pcl: -p 后面要跟编号，比如 pcl -p 1", file=sys.stderr)
+            return 2
+        print_list(rows, include_all)
+        return 0
+    if not 1 <= index <= len(rows):
+        print(f"pcl: 编号 {index} 超出范围（共 {len(rows)} 个，先运行 pcl 看列表）", file=sys.stderr)
+        return 2
+    return resume(rows[index - 1], extra, print_only)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except KeyboardInterrupt:
+        sys.exit(130)

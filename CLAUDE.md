@@ -8,7 +8,7 @@ larryli 的个人配置仓库。GNU Stow 风格管理,远程 `git@github.com:lar
 
 ```
 ~/dotfiles/
-├── zsh/        → .zshrc, .config/zsh/aliases.zsh
+├── zsh/        → .zshrc, .config/zsh/aliases.zsh, .local/bin/pcl(列出/接管 Paseo 里的 claude 会话)
 ├── git/        → .gitconfig
 ├── starship/   → .config/starship.toml
 ├── ghostty/    → Library/Application Support/com.mitchellh.ghostty/config.ghostty
