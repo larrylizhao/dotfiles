@@ -3,6 +3,7 @@ eval "$(fnm env --use-on-cd --corepack-enabled)"
 
 # ── PATH ──────────────────────────────────────
 export PATH="$HOME/.local/bin:$PATH"
+export PATH="$HOME/.bun/bin:$PATH"
 
 # ── Directory ─────────────────────────────────
 setopt AUTO_CD                # 直接输入目录名即可进入
@@ -62,3 +63,10 @@ source ~/.config/zsh/ccbot.zsh
 # ── Starship Prompt (must be last) ───────────
 eval "$(starship init zsh)"
 [[ -f ~/.iterm2_shell_integration.zsh ]] && source ~/.iterm2_shell_integration.zsh
+# The following lines have been added by Docker Desktop to enable Docker CLI completions.
+if [[ -d $HOME/.docker/completions ]]; then   # 没装 Docker Desktop 的机器跳过
+  fpath=($HOME/.docker/completions $fpath)
+  autoload -Uz compinit
+  (( ${+_comps[docker]} )) || compinit
+fi
+# End of Docker CLI completions
