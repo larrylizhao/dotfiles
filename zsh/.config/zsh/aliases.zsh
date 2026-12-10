@@ -77,6 +77,24 @@ alias awake="caffeinate -disu"
 alias awake1="caffeinate -disu -t 3600"
 alias awake2="caffeinate -disu -t 7200"
 
+# ── 合盖不休眠（pmset disablesleep）─────────────
+# caffeinate 只挡空闲睡眠，挡不住合盖；合盖还要继续跑（手机 Paseo 连着干活）得靠 pmset。
+# superawake 开启 / rest 恢复 / sleepstat 查看。开着时装包里也不睡，出门前记得 rest。
+sleepstat() {
+  if pmset -g | grep -Eq 'SleepDisabled[[:space:]]+1'; then
+    echo "🔒 禁止休眠：已开启（合盖不睡，出门前记得 rest）"
+  else
+    echo "💤 禁止休眠：未开启（合盖会睡眠）"
+  fi
+  if pmset -g assertions | grep -Eq 'pid [0-9]+\(caffeinate\):.*PreventUserIdleSystemSleep'; then
+    echo "☕ awake：已开启（caffeinate 正在阻止空闲睡眠）"
+  else
+    echo "💤 awake：未开启（caffeinate 未阻止空闲睡眠）"
+  fi
+}
+superawake() { sudo pmset -a disablesleep 1 && sleepstat; }
+rest()       { sudo pmset -a disablesleep 0 && sleepstat; }
+
 # ── tmux ──────────────────────────────────────
 # 全新 session 默认从 ~/Code 启动（attach / resurrect 恢复不受影响）。
 # 某台机器要换目录：在 local.zsh 里设 TMUX_START_DIR
