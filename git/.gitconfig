@@ -18,3 +18,7 @@
 	colorMoved = default
 [rerere]
 	enabled = true
+# 本机设置（比如这台机器用另一个身份）写在 ~/.gitconfig.local，不入库；没有这个文件 git 会跳过。
+# 放在最后，里面的值会盖过上面的。
+[include]
+	path = ~/.gitconfig.local
