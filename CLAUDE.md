@@ -27,6 +27,12 @@ larryli 的个人配置仓库。GNU Stow 风格管理,远程 `git@github.com:lar
 3. **提交按语义分组**:一个逻辑改动一个 commit(例:`zsh: ...`、`git: ...`),不要一坨 "update configs"。
 4. **commit 不自动 push**,等用户审阅。
 5. 新配置优先纳入 dotfiles;但工具自动生成、含机器相关状态的(`gh`/`iterm2`/`raycast` 等)保持游离不纳管。
+6. **只在某台机器成立的值不入库**:工作目录路径、session 名、公司身份、公司专用的快捷方式这类。仓库里的配置读一个变量并给通用默认值,具体的值写在本机文件里,文件不存在时一切照默认值走。本机文件:
+   - tmux:`~/.config/tmux/local.conf`(如 `@new-session-dir`)和 `~/.config/tmux/session-order.txt`
+   - zsh:`~/.config/zsh/local.zsh`(如 `TMUX_START_DIR`)
+   - git:`~/.gitconfig.local`(如这台机器用的身份)
+
+   前三个在仓库目录里,已 gitignore;`~/.gitconfig.local` 在仓库外。本机文件没有 git 历史,改之前想清楚。
 
 ## 关键工具链
 
