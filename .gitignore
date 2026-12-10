@@ -5,6 +5,7 @@ tmux/.config/tmux/resurrect/
 # 本机文件：只在这台机器成立的内容（session 名、路径），不入库
 tmux/.config/tmux/session-order.txt
 tmux/.config/tmux/local.conf
+zsh/.config/zsh/local.zsh
 
 # ── OS / 编辑器垃圾 ──
 .DS_Store

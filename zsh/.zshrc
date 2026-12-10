@@ -55,6 +55,10 @@ eval "$(zoxide init zsh)"
 source ~/.config/zsh/aliases.zsh
 source ~/.config/zsh/ccbot.zsh
 
+# ── 本机设置（不入库，存在才加载）──────────────
+# 只在这台机器成立的值和命令（工作目录、公司专用的快捷方式等）写在 local.zsh
+[[ -f ~/.config/zsh/local.zsh ]] && source ~/.config/zsh/local.zsh
+
 # ── Starship Prompt (must be last) ───────────
 eval "$(starship init zsh)"
 [[ -f ~/.iterm2_shell_integration.zsh ]] && source ~/.iterm2_shell_integration.zsh

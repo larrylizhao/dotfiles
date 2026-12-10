@@ -78,8 +78,9 @@ alias awake1="caffeinate -disu -t 3600"
 alias awake2="caffeinate -disu -t 7200"
 
 # ── tmux ──────────────────────────────────────
-# 全新 session 默认从 ~/Code 启动（attach / resurrect 恢复不受影响）
-tmux() { ( cd ~/Code 2>/dev/null; command tmux "$@" ) }
+# 全新 session 默认从 ~/Code 启动（attach / resurrect 恢复不受影响）。
+# 某台机器要换目录：在 local.zsh 里设 TMUX_START_DIR
+tmux() { ( cd "${TMUX_START_DIR:-$HOME/Code}" 2>/dev/null; command tmux "$@" ) }
 
 # ── CCBot 相关命令已抽到 ~/.config/zsh/ccbot.zsh（由 .zshrc 单独 source）──
 
