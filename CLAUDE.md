@@ -8,13 +8,16 @@ larryli 的个人配置仓库。GNU Stow 风格管理,远程 `git@github.com:lar
 
 ```
 ~/dotfiles/
-├── zsh/        → .zshrc, .config/zsh/aliases.zsh
+├── zsh/        → .zshrc, .config/zsh/aliases.zsh, .local/bin/pcl(列出/接管 Paseo 里的 claude 会话)
 ├── git/        → .gitconfig
 ├── starship/   → .config/starship.toml
 ├── ghostty/    → Library/Application Support/com.mitchellh.ghostty/config.ghostty
+├── claude/     → .claude/CLAUDE.md(Claude Code 全局指令)
 ├── tmux/       → .config/tmux/{tmux.conf,window-icon.sh}
 └── nvim/       → .config/nvim/init.lua(裸 nvim / vi 的最小配置)
 ```
+
+> ⚠️ **`claude` 包必须用 `stow --no-folding claude`**。`~/.claude` 里大部分是运行时状态(对话记录、session、缓存);若目标目录不存在,stow 默认会把整个 `~/.claude` 链成仓库目录,这些状态就全漏进这个**公开**仓库。skills 含私有内容,放在私有仓库 `larrylizhao/claude-kit`,不进这里。
 
 `stow zsh` 会把 `zsh/` 下的文件**软链**到 `$HOME` 对应位置。所以:
 
@@ -52,5 +55,13 @@ stow zsh git starship ghostty tmux nvim # 软链各包到 $HOME
 # tmux 插件(被 gitignore,需重新拉取):
 git clone https://github.com/tmux-plugins/tpm ~/.config/tmux/plugins/tpm
 # 进 tmux 后按 prefix(C-s) + I 安装 resurrect/continuum
+
+# ── Claude Code ──
+stow --no-folding claude                 # 全局 CLAUDE.md(--no-folding 不能省,见上)
+git clone git@github.com:larrylizhao/claude-kit.git ~/Code/claude-kit   # 私有:skills
+~/Code/claude-kit/install.sh all         # 软链 skills;只装部分:install.sh learn save ...
+git clone git@github.com:larrylizhao/memo.git ~/.claude/memo            # 私有:memo 知识库
+npm i -g @tobilu/qmd@2.5.3               # 需先装好 node(fnm)
+qmd collection add ~/.claude/memo --name memo && qmd embed   # 建索引,首次会下载模型
 ```
 依赖:`brew install stow fnm starship fzf tmux zsh-autosuggestions zsh-syntax-highlighting`

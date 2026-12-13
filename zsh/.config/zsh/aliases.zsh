@@ -100,8 +100,6 @@ rest()       { sudo pmset -a disablesleep 0 && sleepstat; }
 # 某台机器要换目录：在 local.zsh 里设 TMUX_START_DIR
 tmux() { ( cd "${TMUX_START_DIR:-$HOME/Code}" 2>/dev/null; command tmux "$@" ) }
 
-# ── CCBot 相关命令已抽到 ~/.config/zsh/ccbot.zsh（由 .zshrc 单独 source）──
-
 # ── GLM（智谱）委派 ────────────────────────────
 # glm "任务描述"  跑一轮 headless claude 让 GLM 帮你干活（Anthropic 兼容端点）。
 # 自动选模型：按偏好顺序（好→兜底）用 1-token 预检额度，永远用「当前可用的最好模型」，
