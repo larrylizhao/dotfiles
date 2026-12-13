@@ -12,7 +12,8 @@ larryli 的个人配置仓库。GNU Stow 风格管理,远程 `git@github.com:lar
 ├── git/        → .gitconfig
 ├── starship/   → .config/starship.toml
 ├── ghostty/    → Library/Application Support/com.mitchellh.ghostty/config.ghostty
-└── tmux/       → .config/tmux/{tmux.conf,window-icon.sh}
+├── tmux/       → .config/tmux/{tmux.conf,window-icon.sh}
+└── nvim/       → .config/nvim/init.lua(裸 nvim / vi 的最小配置)
 ```
 
 `stow zsh` 会把 `zsh/` 下的文件**软链**到 `$HOME` 对应位置。所以:
@@ -39,7 +40,7 @@ larryli 的个人配置仓库。GNU Stow 风格管理,远程 `git@github.com:lar
 - **shell**: zsh + fnm(node)+ starship + fzf + zsh-autosuggestions/syntax-highlighting(brew)
 - **terminal**: ghostty(Catppuccin Mocha 基础上自定义前/背景色)
 - **tmux**: prefix `C-s`,Rosé Pine 状态栏;TPM 管理插件;resurrect+continuum 做 session 持久化(每 15min 自动存档、启动自动恢复、node/npm/pnpm/yarn 进程重启),assistant-resurrect 按 session ID 精确恢复 claude 会话(靠注入 `~/.claude/settings.json` 的 SessionStart/End hook;claude 绝不能进 `@resurrect-processes`,会双开)。手动键:`prefix+r` reload、`prefix+S`/`prefix+R` 存/恢复。
-- **nvim**: 四套 distro 经 `NVIM_APPNAME` 别名切换(`lazyvim`/`nvchad`/`astronvim`/`nvimdots`),均未纳管。
+- **nvim**: 裸 `nvim`/`vi` 用 `nvim/` 包里的最小 init.lua(鼠标 + 同步系统剪贴板)。四套 distro 经 `NVIM_APPNAME` 别名切换(`lazyvim`/`nvchad`/`astronvim`/`nvimdots`),均未纳管。
 
 ## 换新机恢复
 
@@ -47,7 +48,7 @@ larryli 的个人配置仓库。GNU Stow 风格管理,远程 `git@github.com:lar
 git clone git@github.com:larrylizhao/dotfiles.git ~/dotfiles
 cd ~/dotfiles
 # 装 stow: brew install stow
-stow zsh git starship ghostty tmux      # 软链各包到 $HOME
+stow zsh git starship ghostty tmux nvim # 软链各包到 $HOME
 # tmux 插件(被 gitignore,需重新拉取):
 git clone https://github.com/tmux-plugins/tpm ~/.config/tmux/plugins/tpm
 # 进 tmux 后按 prefix(C-s) + I 安装 resurrect/continuum
