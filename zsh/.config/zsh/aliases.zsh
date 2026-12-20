@@ -72,28 +72,13 @@ alias nvchad="NVIM_APPNAME=nvchad nvim"
 alias astronvim="NVIM_APPNAME=astronvim nvim"
 alias nvimdots="NVIM_APPNAME=nvimdots nvim"
 
-# ── Caffeinate ────────────────────────────────
-alias awake="caffeinate -disu"
-alias awake1="caffeinate -disu -t 3600"
-alias awake2="caffeinate -disu -t 7200"
-
-# ── 合盖不休眠（pmset disablesleep）─────────────
-# caffeinate 只挡空闲睡眠，挡不住合盖；合盖还要继续跑（手机 Paseo 连着干活）得靠 pmset。
-# superawake 开启 / rest 恢复 / sleepstat 查看。开着时装包里也不睡，出门前记得 rest。
-sleepstat() {
-  if pmset -g | grep -Eq 'SleepDisabled[[:space:]]+1'; then
-    echo "🔒 禁止休眠：已开启（合盖不睡，出门前记得 rest）"
-  else
-    echo "💤 禁止休眠：未开启（合盖会睡眠）"
-  fi
-  if pmset -g assertions | grep -Eq 'pid [0-9]+\(caffeinate\):.*PreventUserIdleSystemSleep'; then
-    echo "☕ awake：已开启（caffeinate 正在阻止空闲睡眠）"
-  else
-    echo "💤 awake：未开启（caffeinate 未阻止空闲睡眠）"
-  fi
+# ── macOS 防休眠 ──────────────────────────────
+# awake 后台保持唤醒，superawake 同时禁止合盖休眠，rest 恢复。
+unalias awake awake1 awake2 highawake 2>/dev/null || :
+unfunction highawake 2>/dev/null || :
+function awake superawake rest sleepstat {
+  /usr/bin/python3 -IS "${${(%):-%x}:A:h}/sleep_modes.py" "${funcstack[1]}" "$@"
 }
-superawake() { sudo pmset -a disablesleep 1 && sleepstat; }
-rest()       { sudo pmset -a disablesleep 0 && sleepstat; }
 
 # ── tmux ──────────────────────────────────────
 # 全新 session 默认从 ~/Code 启动（attach / resurrect 恢复不受影响）。
