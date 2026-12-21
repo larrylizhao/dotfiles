@@ -1,8 +1,10 @@
 # ── Files ─────────────────────────────────────
-# Replacement tools keep their own names (l, lt, bat): ls and cat stay the
+# Replacement tools keep their own names (l, ll, lt, bat): ls and cat stay the
 # system ones, because agents and scripts rely on their flags and behaviour.
 alias l="eza --icons --group-directories-first -a"
-alias lt="eza --icons --tree --level=2"
+alias ll="eza --icons --group-directories-first -a -l --git --time-style=relative --no-user"
+# --git-ignore hides node_modules, .next and the like, which otherwise flood the tree
+alias lt="eza --icons --group-directories-first --tree --level=2 --git-ignore"
 
 # ── Git ───────────────────────────────────────
 
