@@ -1,10 +1,8 @@
 # ── Files ─────────────────────────────────────
-alias ls="eza --icons --group-directories-first"
-alias l="eza --icons --group-directories-first -la"
-alias ll="eza --icons --group-directories-first -la"
+# Replacement tools keep their own names (l, lt, bat): ls and cat stay the
+# system ones, because agents and scripts rely on their flags and behaviour.
+alias l="eza --icons --group-directories-first -a"
 alias lt="eza --icons --tree --level=2"
-alias la="eza --icons --group-directories-first -a"
-alias cat="bat --paging=never"
 
 # ── Git ───────────────────────────────────────
 
